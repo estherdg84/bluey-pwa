@@ -1,0 +1,213 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Ordena los pictogramas: Bluey bebe agua</title>
+<style>
+  :root { --accent:#0078D7; --slot-bg:#f6f8fa; --slot-bd:#b8c0cc; --tile-bd:#cfd6e0; --ok:#10b981; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background:#fff; color:#111827; }
+  header { padding:.8rem 1rem; background:var(--accent); color:#fff; text-align:center; font-weight:700; }
+  .wrap { display:flex; flex-direction:column; gap:1rem; padding:1rem; max-width:1100px; margin:0 auto; }
+  .board { display:grid; grid-template-columns:1fr; gap:1rem; }
+  @media (min-width:900px) { .board { grid-template-columns: 1.1fr 1fr; } }
+  .scene { width:100%; aspect-ratio:4/3; border-radius:12px; overflow:hidden; border:1px solid #e5e7eb; position:relative; background:#fff; }
+  .scene img { width:100%; height:100%; object-fit:contain; transform-origin: 60% 50%; }
+  .scene.success img { animation: sip-tilt 1.6s ease-in-out 1; }
+  @keyframes sip-tilt {
+    0% { transform: rotate(0deg) scale(1); }
+    15% { transform: rotate(-2.5deg) scale(1.01); }
+    35% { transform: rotate(2.5deg) scale(1.02); }
+    55% { transform: rotate(-2deg) scale(1.02); }
+    75% { transform: rotate(1.5deg) scale(1.01); }
+    100% { transform: rotate(0) scale(1); }
+  }
+  .drop { position:absolute; width:18px; height:18px; border-radius:50%; background:#4CC3FF; box-shadow:0 0 0 2px rgba(0,120,215,.15) inset; opacity:0; }
+  .scene.success .drop { animation: drink-drop 900ms ease-in forwards; }
+  .scene.success .drop.delay1 { animation-delay: .10s; }
+  .scene.success .drop.delay2 { animation-delay: .35s; }
+  .scene.success .drop.delay3 { animation-delay: .6s; }
+  @keyframes drink-drop {
+    0% { left:70%; top:64%; opacity:0; transform: scale(.9); }
+    10% { opacity:1; }
+    100% { left:55%; top:38%; opacity:0; transform: scale(.6); }
+  }
+
+  .right { display:flex; flex-direction:column; gap:1rem; }
+  .slots { display:grid; grid-template-columns: repeat(3, 1fr); gap:.6rem; }
+  .slot { background:var(--slot-bg); border:2px dashed var(--slot-bd); border-radius:12px; height:120px; display:flex; align-items:center; justify-content:center; position:relative; }
+  .slot::after { content:attr(data-label); position:absolute; top:.25rem; left:.5rem; color:#6b7280; font-weight:600; }
+  .slot.filled { border-style:solid; }
+  .slot.activeTarget { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  .tiles { display:grid; grid-template-columns: repeat(3, 1fr); gap:.6rem; }
+  .tile { user-select:none; background:#fff; border:2px solid var(--tile-bd); border-radius:12px; padding:.4rem; height:120px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .tile img { width:100%; height:100%; object-fit:contain; pointer-events:none; }
+  .tile.selected { outline:3px solid var(--accent); outline-offset:2px; box-shadow:0 4px 16px rgba(0,0,0,.15); }
+
+  .btns { display:flex; gap:.6rem; flex-wrap:wrap; }
+  button { appearance:none; border:none; padding:.7rem 1rem; border-radius:10px; background:#111827; color:#fff; font-weight:600; }
+  button.secondary { background:#e5e7eb; color:#111827; }
+  .msg { min-height:1.6rem; font-weight:700; }
+  .ok { color:var(--ok); }
+  .bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<header>Ordena los pictogramas para describir la imagen</header>
+<div class="wrap">
+  <div class="board">
+    <figure class="scene" aria-label="Imagen de referencia">
+      <img id="sceneImg" src="WhatsApp Image 2026-03-18 at 10.47.36.jpeg" alt="Bluey bebiendo"/>
+    </figure>
+    <section class="right">
+      <div class="slots" aria-label="Casillas de orden">
+        <div class="slot" data-label="1" data-accept="Bluey"></div>
+        <div class="slot" data-label="2" data-accept="bebe"></div>
+        <div class="slot" data-label="3" data-accept="agua"></div>
+      </div>
+      <div class="tiles" aria-label="Pictogramas para colocar">
+        <div class="tile" data-id="agua"><img src="agua.png" alt="agua"></div>
+        <div class="tile" data-id="Bluey"><img src="WhatsApp Image 2026-03-18 at 10.54.34.jpeg" alt="Bluey"></div>
+        <div class="tile" data-id="bebe"><img src="beber.png" alt="bebe"></div>
+      </div>
+      <div class="btns">
+        <button id="comprobar">Comprobar</button>
+        <button class="secondary" id="barajar">Barajar</button>
+        <button class="secondary" id="reiniciar">Reiniciar</button>
+        <button class="secondary" id="repetir" title="Repetir animación/voz">Repetir</button>
+      </div>
+      <div class="msg" id="msg" aria-live="polite"></div>
+    </section>
+  </div>
+  <p style="margin:0 .2rem; color:#4b5563">Objetivo: tocar un pictograma y luego una casilla para formar <strong>Bluey bebe agua</strong>.</p>
+</div>
+<script>
+(function(){
+  const scene = document.querySelector('.scene');
+  const tilesArea = document.querySelector('.tiles');
+  const slots = Array.from(document.querySelectorAll('.slot'));
+  const tiles = Array.from(document.querySelectorAll('.tile'));
+  const msg = document.getElementById('msg');
+
+  let selected = null; // tile seleccionado para colocar
+
+  function selectTile(tile){
+    if(selected === tile) { clearSelection(); return; }
+    clearSelection();
+    selected = tile;
+    tile.classList.add('selected');
+    slots.forEach(s => s.classList.add('activeTarget'));
+  }
+  function clearSelection(){
+    if(selected) selected.classList.remove('selected');
+    selected = null;
+    slots.forEach(s => s.classList.remove('activeTarget'));
+  }
+
+  tiles.forEach(t => t.addEventListener('click', ()=> selectTile(t)));
+
+  // Al tocar una casilla, colocamos el pictograma seleccionado
+  slots.forEach(slot => {
+    slot.addEventListener('click', ()=> {
+      if(!selected) return;
+      // si la casilla ya tiene un tile, lo devolvemos al área de tiles
+      const current = slot.querySelector('.tile');
+      if(current) tilesArea.appendChild(current);
+      // si el seleccionado estaba en otra casilla, esa casilla dejará de estar filled
+      const prevSlot = selected.parentElement.closest('.slot');
+      if(prevSlot) prevSlot.classList.remove('filled');
+      slot.appendChild(selected);
+      slot.classList.add('filled');
+      clearSelection();
+    });
+  });
+
+  // Botones
+  document.getElementById('barajar').addEventListener('click', ()=>{
+    clearSelection(); msg.textContent=''; msg.className='msg';
+    const order=['agua','Bluey','bebe']; order.sort(()=>Math.random()-0.5)
+      .forEach(id => tilesArea.appendChild(document.querySelector(`.tile[data-id="${id}"]`)));
+    slots.forEach(s=>{ const t=s.querySelector('.tile'); if(t) tilesArea.appendChild(t); s.classList.remove('filled'); });
+  });
+  document.getElementById('reiniciar').addEventListener('click', ()=>{
+    clearSelection(); msg.textContent=''; msg.className='msg';
+    ['agua','Bluey','bebe'].forEach(id => tilesArea.appendChild(document.querySelector(`.tile[data-id="${id}"]`)));
+    slots.forEach(s=> s.classList.remove('filled'));
+  });
+
+  document.getElementById('comprobar').addEventListener('click', ()=>{
+    const expected=['Bluey','bebe','agua'];
+    const got = slots.map(s=> (s.querySelector('.tile')?.dataset.id)||'');
+    const ok = expected.every((v,i)=> v===got[i]);
+    msg.className='msg ' + (ok ? 'ok' : 'bad');
+    msg.textContent = ok ? '¡Muy bien! La frase es: Bluey bebe agua.' : 'Inténtalo de nuevo. Pista: ¿Quién? ¿Qué hace? ¿Qué?';
+    if(ok) {
+      playSuccessAnimation();
+      speakMaleChild('Bluey bebe agua');
+    }
+  });
+
+  document.getElementById('repetir').addEventListener('click', ()=>{ playSuccessAnimation(); speakMaleChild('Bluey bebe agua'); });
+
+  // Animación de éxito (como beber)
+  function playSuccessAnimation(){
+    ['delay1','delay2','delay3'].forEach(cls=>{
+      const d=document.createElement('div'); d.className='drop '+cls; scene.appendChild(d);
+      d.addEventListener('animationend', ()=> d.remove());
+    });
+    scene.classList.add('success');
+    scene.addEventListener('animationend', ()=> scene.classList.remove('success'), {once:true});
+  }
+
+  // Voz tipo infantil masculina (no oficial) usando Speech Synthesis si está disponible
+  function speakMaleChild(text){
+    const synth = window.speechSynthesis;
+    if(!synth || !('speechSynthesis' in window)) {
+      // Fallback pequeño bip si no hay TTS
+      try {
+        const ctx = new (window.AudioContext||window.webkitAudioContext)();
+        const o = ctx.createOscillator(); const g = ctx.createGain();
+        o.type='sine'; o.frequency.value=620; g.gain.value=0.0001; o.connect(g).connect(ctx.destination); o.start();
+        g.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime+0.01);
+        o.frequency.exponentialRampToValueAtTime(740, ctx.currentTime+0.1);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime+0.25); o.stop(ctx.currentTime+0.28);
+        setTimeout(()=>ctx.close(), 400);
+      } catch(e) {}
+      return;
+    }
+
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'es-ES';
+    utter.pitch = 1.30; // más agudo (infantil)
+    utter.rate = 0.95;  // un pelín más lento
+    const prefer = ['es-ES','es_ES','Spanish','España','Hispanic','español'];
+    function pickVoice(){
+      const voices = synth.getVoices();
+      if(!voices || voices.length===0) return null;
+      const maleHints = ['Jorge','Diego','Carlos','Antonio','Pablo','Enrique','Alvaro','Miguel','Hernando','Francisco','Juan'];
+      let candidates = voices.filter(v => prefer.some(p=> (v.lang||'').includes(p) || (v.name||'').toLowerCase().includes('spanish')));
+      let male = candidates.find(v => maleHints.some(m=> (v.name||'').toLowerCase().includes(m.toLowerCase())));
+      return male || candidates[0] || voices[0];
+    }
+
+    const trySpeak = () => {
+      const voice = pickVoice();
+      if(voice) utter.voice = voice;
+      synth.cancel();
+      synth.speak(utter);
+    };
+
+    if(synth.getVoices().length === 0) {
+      window.speechSynthesis.onvoiceschanged = () => trySpeak();
+      setTimeout(trySpeak, 200);
+    } else {
+      trySpeak();
+    }
+  }
+})();
+</script>
+</body>
+</html>
